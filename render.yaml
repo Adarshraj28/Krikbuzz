@@ -1,0 +1,49 @@
+# Render Blueprint — persistent backend (API + Socket.IO + simulator) and Redis.
+# The frontend is deployed separately on Vercel (set NEXT_PUBLIC_API_URL to the
+# backend URL below). PostgreSQL: create a Neon database and set DATABASE_URL.
+services:
+  - type: web
+    name: krikbuzz-backend
+    runtime: node
+    rootDir: backend
+    plan: starter
+    buildCommand: npm ci && npx prisma generate && npm run build
+    startCommand: npx prisma migrate deploy && node dist/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: krikbuzz-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SIMULATOR_AUTOSTART
+        value: "true"
+      - key: SIMULATOR_INTERVAL_MS
+        value: "2500"
+      - key: AI_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.1-8b-instant
+
+  - type: redis
+    name: krikbuzz-redis
+    plan: starter
+    ipAllowList: []

@@ -1,0 +1,18 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Krikbuzz Live - real-time cricket match centre with AI",
+  "scripts": {
+    "services": "node scripts/local-services.mjs",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend test"
+  },
+  "devDependencies": {
+    "embedded-postgres": "18.7.0-beta.19",
+    "pg": "^8.13.1"
+  }
+}

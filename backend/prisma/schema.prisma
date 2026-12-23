@@ -1,0 +1,159 @@
+// Krikbuzz Live - PostgreSQL schema
+// Run `npx prisma migrate deploy` (or `prisma migrate dev`) to apply.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  FAN
+  ADMIN
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+}
+
+enum ModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  role         Role          @default(FAN)
+  createdAt    DateTime      @default(now())
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+
+  @@index([role])
+}
+
+model Match {
+  id               String           @id
+  name             String
+  teamA            String
+  teamB            String
+  status           MatchStatus      @default(UPCOMING)
+  currentInnings   Int              @default(0)
+  totalRuns        Int              @default(0)
+  wickets          Int              @default(0)
+  legalBalls       Int              @default(0)
+  // Demo replay cycles: the demo match restarts after completion while seq keeps increasing.
+  cycle            Int              @default(1)
+  lastSeq          Int              @default(0)
+  firstInningsRuns Int?
+  target           Int?
+  oversPerInnings  Int              @default(20)
+  maxWickets       Int              @default(10)
+  simulatorRunning Boolean          @default(false)
+  // Persistent simulator memory (striker, non-striker, bowler index, result text).
+  engineState      Json             @default("{}")
+  resultText       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  balls            Ball[]
+  predictions      Prediction[]
+  chatMessages     ChatMessage[]
+  summaries        InningsSummary[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Ball {
+  id               String   @id @default(cuid())
+  matchId          String
+  match            Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  cycle            Int      @default(1)
+  seq              Int
+  innings          Int
+  over             Int
+  ball             Int
+  batsman          String
+  bowler           String
+  batsmanRuns      Int      @default(0)
+  extras           Int      @default(0)
+  extraType        String   @default("none") // none | wide | noball | bye | legbye
+  totalRuns        Int      @default(0)
+  wicket           Boolean  @default(false)
+  wicketType       String?
+  commentary       String   @default("")
+  commentarySource String   @default("fallback") // fallback | ai
+  commentaryStatus String   @default("pending") // pending | done | failed
+  createdAt        DateTime @default(now())
+
+  @@unique([matchId, seq])
+  @@index([matchId, cycle, innings, seq])
+  @@index([matchId, innings, over])
+  @@index([commentaryStatus])
+}
+
+model Prediction {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  cycle     Int      @default(1)
+  innings   Int
+  over      Int
+  bucket    String // "0-5" | "6-10" | "11+"
+  points    Int      @default(0)
+  scored    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, matchId, cycle, innings, over])
+  @@index([matchId, cycle, scored])
+  @@index([matchId, cycle, userId])
+}
+
+model ChatMessage {
+  id               String           @id @default(cuid())
+  matchId          String
+  match            Match            @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text             String
+  moderationStatus ModerationStatus @default(APPROVED)
+  moderationReason String?
+  createdAt        DateTime         @default(now())
+
+  @@index([matchId, createdAt])
+  @@index([userId, createdAt])
+  @@index([moderationStatus])
+}
+
+model InningsSummary {
+  id         String   @id @default(cuid())
+  matchId    String
+  match      Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  cycle      Int      @default(1)
+  innings    Int
+  summary    String
+  highlights String[]
+  source     String   @default("fallback") // fallback | ai
+  createdAt  DateTime @default(now())
+
+  @@unique([matchId, cycle, innings])
+  @@index([matchId, createdAt])
+}
+
+// Lease-based distributed lock; prevents duplicate simulators across instances.
+model SimulatorLock {
+  name      String   @id
+  ownerId   String
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+}
